@@ -21,8 +21,8 @@ const val MAX_PACKET_LEN = 1500
 
 class ProxyVpnRunnable(
     vpnInterface: ParcelFileDescriptor,
-    proxyHost: String,
-    proxyPort: Int,
+    private val proxyHost: String,
+    private val proxyPort: Int,
     redirectPorts: IntArray
 ) : Runnable {
 
@@ -63,6 +63,7 @@ class ProxyVpnRunnable(
         Log.i(TAG, "Vpn thread starting")
 
         manager.setTcpPortRedirections(portRedirections)
+        manager.setProxyAddress(InetSocketAddress(proxyHost, proxyPort))
         dataServiceThread.start()
         vpnPacketWriterThread.start()
 

@@ -113,6 +113,8 @@ public class Session {
 	public long tlsServerHelloAt = 0;
 	public boolean tlsClientAppData = false;
 	public String tlsAbortReason = null;
+	public boolean directTunnel = false;
+	public boolean connectReplyPending = false;
 
 	private final ICloseSession sessionCloser;
 	

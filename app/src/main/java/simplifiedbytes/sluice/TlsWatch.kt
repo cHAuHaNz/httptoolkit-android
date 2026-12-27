@@ -9,7 +9,7 @@ object TlsWatch {
     fun fromClient(session: Session, buffer: ByteBuffer) {
         val bytes = ByteArray(buffer.remaining())
         buffer.duplicate().get(bytes)
-        for ((type, body) in records(bytes)) {
+        for ((type, body) in records(tlsBytes(bytes))) {
             when {
                 type == 0x16 && body.firstOrNull() == 1.toByte() -> session.tlsClientHello = true
                 type == 0x17 -> session.tlsClientAppData = true
@@ -23,7 +23,7 @@ object TlsWatch {
     }
 
     fun fromServer(session: Session, data: ByteArray) {
-        for ((type, body) in records(data)) {
+        for ((type, body) in records(tlsBytes(data))) {
             if (type == 0x16 && body.firstOrNull() == 2.toByte() && !session.tlsServerHello) {
                 session.tlsServerHello = true
                 session.tlsServerHelloAt = System.currentTimeMillis()
@@ -40,6 +40,19 @@ object TlsWatch {
             } else null
         }
         if (reason != null) DomainRules.noteTlsAbort(session.interceptedHost, reason)
+    }
+
+    private fun tlsBytes(data: ByteArray): ByteArray {
+        val text = data.toString(Charsets.ISO_8859_1)
+        val end = text.indexOf("\r\n\r\n")
+        val start = if (end >= 0) end + 4 else 0
+        if (start < data.size && (data[start].toInt() and 0xff) in 0x14..0x17) {
+            return data.copyOfRange(start, data.size)
+        }
+        val marker = data.indices.firstOrNull { i ->
+            i + 1 < data.size && (data[i].toInt() and 0xff) in 0x14..0x17 && data[i + 1] == 0x03.toByte()
+        } ?: return data
+        return data.copyOfRange(marker, data.size)
     }
 
     private fun records(data: ByteArray): List<Pair<Int, ByteArray>> {

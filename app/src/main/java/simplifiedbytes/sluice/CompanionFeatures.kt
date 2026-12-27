@@ -121,7 +121,20 @@ object HostParser {
     fun fromPayload(buffer: ByteBuffer): String? {
         val bytes = ByteArray(buffer.remaining())
         buffer.duplicate().get(bytes)
-        return tlsSni(bytes) ?: httpHost(bytes)
+        return connectHost(bytes) ?: tlsSni(bytes) ?: httpHost(bytes) ?: tlsSni(afterHttpHeaders(bytes))
+    }
+
+    private fun connectHost(bytes: ByteArray): String? {
+        val text = bytes.toString(Charsets.ISO_8859_1)
+        if (!text.startsWith("CONNECT ", ignoreCase = true)) return null
+        val target = text.substringAfter(' ').substringBefore(' ').substringBefore(':')
+        return target.ifEmpty { null }
+    }
+
+    private fun afterHttpHeaders(bytes: ByteArray): ByteArray {
+        val text = bytes.toString(Charsets.ISO_8859_1)
+        val end = text.indexOf("\r\n\r\n")
+        return if (end >= 0 && end + 4 < bytes.size) bytes.copyOfRange(end + 4, bytes.size) else bytes
     }
 
     private fun httpHost(bytes: ByteArray): String? {

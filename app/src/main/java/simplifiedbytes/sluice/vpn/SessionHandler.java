@@ -178,6 +178,15 @@ public class SessionHandler {
 						int addedLength = manager.addClientData(clientPacketData, session);
 						//send ack to client only if new data was added
 						sendAck(ipHeader, tcpheader, addedLength, session);
+						if (session.connectReplyPending) {
+							byte[] established = "HTTP/1.1 200 Connection Established\r\n\r\n".getBytes();
+							writer.write(TCPPacketFactory.createResponsePacketData(
+								ipHeader, tcpheader, established, true,
+								session.getRecSequence(), session.getSendNext(), 0, 0
+							));
+							session.setSendNext(session.getSendNext() + established.length);
+							session.connectReplyPending = false;
+						}
 					} else {
 						sendAckForDisorder(ipHeader, tcpheader, dataLength);
 					}

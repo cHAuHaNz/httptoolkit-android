@@ -78,8 +78,21 @@ public class SessionManager implements ICloseSession {
 		if (session.pendingConnect) {
 			finishPendingConnect(session, buffer);
 		}
-		if (session.proxied) {
-			simplifiedbytes.sluice.TlsWatch.INSTANCE.fromClient(session, buffer);
+		if (session.interceptedHost == null) {
+			String host = simplifiedbytes.sluice.HostParser.INSTANCE.fromPayload(buffer);
+			if (host != null) session.interceptedHost = host;
+		}
+		if (session.directTunnel) {
+			int remaining = buffer.remaining();
+			String text = new String(buffer.array(), buffer.position(), remaining, java.nio.charset.StandardCharsets.ISO_8859_1);
+			int end = text.indexOf("\r\n\r\n");
+			if (end >= 0) buffer.position(buffer.position() + end + 4);
+			else buffer.position(buffer.limit());
+			if (buffer.limit() <= buffer.position()) return remaining;
+		}
+		if (session.proxied || isProxyDestination(session.getDestIp(), session.getDestPort())) {
+			session.proxied = !session.directTunnel;
+			if (session.proxied) simplifiedbytes.sluice.TlsWatch.INSTANCE.fromClient(session, buffer);
 		}
 		//appending data to buffer
 		return session.setSendingData(buffer);
@@ -88,15 +101,29 @@ public class SessionManager implements ICloseSession {
 	private void finishPendingConnect(Session session, ByteBuffer buffer) {
 		String host = simplifiedbytes.sluice.HostParser.INSTANCE.fromPayload(buffer);
 		session.interceptedHost = host;
+		boolean proxyDest = isProxyDestination(session.getDestIp(), session.getDestPort());
 		boolean intercept = simplifiedbytes.sluice.DomainRules.INSTANCE.shouldIntercept(host);
 		session.proxied = intercept;
+		session.directTunnel = proxyDest && !intercept && host != null;
 		try {
 			java.nio.channels.SocketChannel channel = (java.nio.channels.SocketChannel) session.getChannel();
 			java.net.SocketAddress socketAddress;
-			if (intercept) {
-				socketAddress = tcpPortRedirection.get(session.getDestPort()) != null
-					? tcpPortRedirection.get(session.getDestPort())
-					: new InetSocketAddress(PacketUtil.intToIPAddress(session.getDestIp()), session.getDestPort());
+			if (session.directTunnel) {
+				String real = simplifiedbytes.sluice.FakeIpDns.INSTANCE.resolveReal(host);
+				int port = 443;
+				String payload = new String(buffer.array(), buffer.position(), buffer.remaining(), java.nio.charset.StandardCharsets.ISO_8859_1);
+				if (payload.startsWith("CONNECT ")) {
+					String target = payload.substring(8, payload.indexOf(' ', 8));
+					if (target.contains(":")) port = Integer.parseInt(target.substring(target.lastIndexOf(':') + 1));
+				}
+				socketAddress = new InetSocketAddress(real != null ? real : host, port);
+				session.connectReplyPending = true;
+			} else if (intercept) {
+				socketAddress = proxyDest
+					? proxyAddress
+					: (tcpPortRedirection.get(session.getDestPort()) != null
+						? tcpPortRedirection.get(session.getDestPort())
+						: new InetSocketAddress(PacketUtil.intToIPAddress(session.getDestIp()), session.getDestPort()));
 			} else {
 				socketAddress = new InetSocketAddress(PacketUtil.intToIPAddress(session.getDestIp()), session.getDestPort());
 			}
@@ -237,7 +264,7 @@ public class SessionManager implements ICloseSession {
 			}
 			boolean connected = channel.connect(socketAddress);
 			session.setConnected(connected);
-		} else if (simplifiedbytes.sluice.DomainRules.INSTANCE.needsHostname()) {
+		} else if (isProxyDestination(ip, port) || simplifiedbytes.sluice.DomainRules.INSTANCE.needsHostname()) {
 			session.pendingConnect = true;
 		} else {
 			// Initiate connection straight away, to reduce latency
@@ -250,7 +277,7 @@ public class SessionManager implements ICloseSession {
 			Log.d(TAG,"Initiate connecting to remote tcp server: " + socketAddress.toString());
 			boolean connected = channel.connect(socketAddress);
 			session.setConnected(connected);
-			session.proxied = tcpPortRedirection.get(port) != null;
+			session.proxied = tcpPortRedirection.get(port) != null || isProxyDestination(ip, port);
 		}
 
 		table.put(key, session);
@@ -259,8 +286,20 @@ public class SessionManager implements ICloseSession {
 	}
 
 	private SparseArray<InetSocketAddress> tcpPortRedirection = new SparseArray<>();
+	private InetSocketAddress proxyAddress;
 
 	public void setTcpPortRedirections(SparseArray<InetSocketAddress> tcpPortRedirection) {
 		this.tcpPortRedirection = tcpPortRedirection;
+	}
+
+	public void setProxyAddress(InetSocketAddress proxyAddress) {
+		this.proxyAddress = proxyAddress;
+	}
+
+	private boolean isProxyDestination(int ip, int port) {
+		if (proxyAddress == null || proxyAddress.getAddress() == null) return false;
+		byte[] raw = proxyAddress.getAddress().getAddress();
+		int proxyIp = ((raw[0] & 0xff) << 24) | ((raw[1] & 0xff) << 16) | ((raw[2] & 0xff) << 8) | (raw[3] & 0xff);
+		return proxyAddress.getPort() == port && proxyIp == ip;
 	}
 }
