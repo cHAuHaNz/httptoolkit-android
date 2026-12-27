@@ -44,6 +44,10 @@ import simplifiedbytes.sluice.appselection.ApplicationListActivity
 import simplifiedbytes.sluice.portfilter.PortListActivity
 import simplifiedbytes.sluice.qrscan.QRScanActivity
 import simplifiedbytes.sluice.ui.SluiceTheme
+import simplifiedbytes.sluice.CompanionStore
+import simplifiedbytes.sluice.DesktopFinder
+import simplifiedbytes.sluice.DiscoveredDesktop
+import simplifiedbytes.sluice.HttpsVerifier
 
 
 const val START_VPN_REQUEST = 123
@@ -89,6 +93,10 @@ class MainActivity : ComponentActivity(), CoroutineScope by MainScope() {
     private var totalAppCount: Int by mutableIntStateOf(0)
     private var interceptedAppCount: Int by mutableIntStateOf(0)
     private var interceptedPorts: Set<Int> by mutableStateOf(emptySet())
+    private var companionIp by mutableStateOf("")
+    private var companionPort by mutableStateOf("8000")
+    private var companionStatus by mutableStateOf<String?>(null)
+    private var pendingConnect: (() -> Unit)? = null
 
     // Used to track extremely fast VPN setup failures, indicating setup issues (rather than
     // manual user cancellation). Doesn't matter that it's not properly persistent.
@@ -196,7 +204,16 @@ class MainActivity : ComponentActivity(), CoroutineScope by MainScope() {
                         onTestInterception = { testInterception() },
                         onOpenDocs = { openDocs() },
                         onChooseApps = { chooseApps() },
-                        onChoosePorts = { choosePorts() }
+                        onChoosePorts = { choosePorts() },
+                        onConnectManual = { ip, port -> connectManual(ip, port) },
+                        onFindDesktop = { findDesktop() },
+                        onTestConnection = { ip, port -> testDesktop(ip, port) },
+                        onOpenDomains = { startActivity(Intent(this, DomainsActivity::class.java)) },
+                        onOpenPrivacy = { startActivity(Intent(this, PrivacyPolicyActivity::class.java)) },
+                        onVerifyHttps = { verifyHttps() },
+                        desktopIp = companionIp,
+                        desktopPort = companionPort,
+                        statusMessage = companionStatus
                     )
                 )
             }
@@ -359,7 +376,86 @@ class MainActivity : ComponentActivity(), CoroutineScope by MainScope() {
         barcodeLauncher.launch(Intent(this, QRScanActivity::class.java))
     }
 
+    private fun connectManual(ip: String, portText: String) {
+        val port = portText.toIntOrNull() ?: return
+        companionIp = ip.trim()
+        companionPort = port.toString()
+        launch {
+            try {
+                val config = getProxyConfig(ProxyInfo(listOf(companionIp), port, null, ""))
+                connectToVpn(config)
+            } catch (e: Exception) {
+                companionStatus = e.message
+                mainState = ConnectionState.FAILED
+            }
+        }
+    }
+
+    private fun findDesktop() {
+        launch {
+            companionStatus = "Looking for Sluice on the Wi-Fi network…"
+            val last = app.lastProxy
+            val found = withContext(Dispatchers.IO) {
+                val hits = mutableListOf<DiscoveredDesktop>()
+                if (last != null && DesktopFinder.test(last.ip, last.port)) {
+                    hits.add(DiscoveredDesktop(last.ip, last.port))
+                }
+                val result = java.util.concurrent.atomic.AtomicReference<List<DiscoveredDesktop>>(emptyList())
+                val worker = Thread {
+                    result.set(kotlinx.coroutines.runBlocking {
+                        DesktopFinder.scan(this@MainActivity, companionPort.toIntOrNull() ?: last?.port)
+                    })
+                }
+                worker.start()
+                worker.join(20_000)
+                (hits + result.get()).distinctBy { it.id }
+            }
+            companionStatus = when {
+                found.isEmpty() -> "No Sluice found on this Wi-Fi network."
+                found.size == 1 -> {
+                    companionIp = found[0].ip
+                    companionPort = found[0].port.toString()
+                    "Found Sluice at ${found[0].id}."
+                }
+                else -> "Found ${found.joinToString { it.id }}."
+            }
+        }
+    }
+
+    private fun testDesktop(ip: String, portText: String) {
+        val port = portText.toIntOrNull() ?: return
+        launch {
+            companionStatus = if (DesktopFinder.test(ip.trim(), port)) {
+                "Sluice answered at ${ip.trim()}:$port."
+            } else {
+                "Could not reach Sluice at ${ip.trim()}:$port."
+            }
+        }
+    }
+
+    private fun verifyHttps() {
+        val config = currentProxyConfig ?: return
+        launch { companionStatus = HttpsVerifier.check(config) }
+    }
+
     private suspend fun connectToVpn(config: ProxyConfig) {
+        if (!CompanionStore.disclosureAccepted(this)) {
+            pendingConnect = { launch { connectToVpn(config) } }
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Intercept this device's traffic?")
+                .setMessage("Sluice will intercept HTTP and HTTPS from this device and send it to the paired Mac running Sluice. This is a local debugging tunnel to your own computer, not a public VPN service. You can stop interception by disconnecting the tunnel.")
+                .setPositiveButton("Start Intercepting") { _, _ ->
+                    CompanionStore.setDisclosureAccepted(this)
+                    pendingConnect?.invoke()
+                    pendingConnect = null
+                }
+                .setNegativeButton("Cancel") { _, _ ->
+                    pendingConnect = null
+                    mainState = ConnectionState.DISCONNECTED
+                }
+                .show()
+            return
+        }
         Log.i(TAG, "Connect to VPN")
 
         this.currentProxyConfig = config

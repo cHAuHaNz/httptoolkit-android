@@ -106,6 +106,9 @@ public class SocketChannelWriter {
 
 			//remove session
 			Log.e(TAG,"failed to write to remote socket, aborting connection");
+			if (session.proxied) {
+				simplifiedbytes.sluice.DomainRules.INSTANCE.noteHandshakeFailure(session.interceptedHost);
+			}
 			session.setAbortingConnection(true);
 		}
 	}

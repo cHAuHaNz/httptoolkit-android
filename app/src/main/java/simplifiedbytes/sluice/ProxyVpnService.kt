@@ -136,8 +136,8 @@ class ProxyVpnService : VpnService(), IProtectSocket {
             .setContentIntent(pendingActivityIntent)
             .setContentTitle(getString(R.string.vpn_active_notification_title))
             .setContentText(getString(R.string.vpn_active_notification_content))
-            .setSmallIcon(R.drawable.ic_transparent_icon)
-            .setLargeIcon(BitmapFactory.decodeResource(resources, R.drawable.ic_transparent_icon))
+            .setSmallIcon(R.drawable.ic_sluice_logo)
+            .setLargeIcon(BitmapFactory.decodeResource(resources, R.drawable.ic_sluice_logo))
             .setOngoing(true) // Mark as not dismissable
             .addAction(0, getString(R.string.vpn_active_notification_action), pendingServiceIntent)
             .build()
@@ -151,6 +151,7 @@ class ProxyVpnService : VpnService(), IProtectSocket {
         interceptedPorts: Set<Int>
     ): Boolean {
         this.proxyConfig = proxyConfig
+        DomainRules.load(this)
         val packages = packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
 
         val allPackageNames = packages.map { pkg -> pkg.packageName }

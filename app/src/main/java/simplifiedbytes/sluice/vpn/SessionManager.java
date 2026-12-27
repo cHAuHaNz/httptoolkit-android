@@ -75,8 +75,35 @@ public class SessionManager implements ICloseSession {
 	public int addClientData(ByteBuffer buffer, Session session) {
 		if (buffer.limit() <= buffer.position())
 			return 0;
+		if (session.pendingConnect) {
+			finishPendingConnect(session, buffer);
+		}
 		//appending data to buffer
 		return session.setSendingData(buffer);
+	}
+
+	private void finishPendingConnect(Session session, ByteBuffer buffer) {
+		String host = simplifiedbytes.sluice.HostParser.INSTANCE.fromPayload(buffer);
+		session.interceptedHost = host;
+		boolean intercept = simplifiedbytes.sluice.DomainRules.INSTANCE.shouldIntercept(host);
+		session.proxied = intercept;
+		try {
+			java.nio.channels.SocketChannel channel = (java.nio.channels.SocketChannel) session.getChannel();
+			java.net.SocketAddress socketAddress;
+			if (intercept) {
+				socketAddress = tcpPortRedirection.get(session.getDestPort()) != null
+					? tcpPortRedirection.get(session.getDestPort())
+					: new InetSocketAddress(PacketUtil.intToIPAddress(session.getDestIp()), session.getDestPort());
+			} else {
+				socketAddress = new InetSocketAddress(PacketUtil.intToIPAddress(session.getDestIp()), session.getDestPort());
+			}
+			boolean connected = channel.connect(socketAddress);
+			session.setConnected(connected);
+			session.pendingConnect = false;
+		} catch (IOException e) {
+			Log.e(TAG, "Failed to finish delayed connect", e);
+			session.setAbortingConnection(true);
+		}
 	}
 
 	public Session getSession(SessionProtocol protocol, int ip, int port, int srcIp, int srcPort) {
@@ -189,16 +216,21 @@ public class SessionManager implements ICloseSession {
 
 		session.setChannel(channel);
 
-		// Initiate connection straight away, to reduce latency
-		// We use the real address, unless tcpPortRedirection redirects us to a different
-		// target address for traffic on this port.
-		SocketAddress socketAddress = tcpPortRedirection.get(port) != null
-			? tcpPortRedirection.get(port)
-			: new InetSocketAddress(ips, port);
+		if (simplifiedbytes.sluice.DomainRules.INSTANCE.needsHostname()) {
+			session.pendingConnect = true;
+		} else {
+			// Initiate connection straight away, to reduce latency
+			// We use the real address, unless tcpPortRedirection redirects us to a different
+			// target address for traffic on this port.
+			SocketAddress socketAddress = tcpPortRedirection.get(port) != null
+				? tcpPortRedirection.get(port)
+				: new InetSocketAddress(ips, port);
 
-		Log.d(TAG,"Initiate connecting to remote tcp server: " + socketAddress.toString());
-		boolean connected = channel.connect(socketAddress);
-		session.setConnected(connected);
+			Log.d(TAG,"Initiate connecting to remote tcp server: " + socketAddress.toString());
+			boolean connected = channel.connect(socketAddress);
+			session.setConnected(connected);
+			session.proxied = tcpPortRedirection.get(port) != null;
+		}
 
 		table.put(key, session);
 

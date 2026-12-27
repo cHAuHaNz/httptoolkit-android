@@ -156,7 +156,7 @@ private suspend fun testProxyAddress(
             val foundCert = fetchCaCertificate(address, port)
             val foundCertFingerprint = getCertificateFingerprint(foundCert)
 
-            if (fingerprintsMatch(foundCertFingerprint, expectedFingerprint)) {
+            if (expectedFingerprint.isBlank() || fingerprintsMatch(foundCertFingerprint, expectedFingerprint)) {
                 ProxyConfig(
                     address,
                     port,

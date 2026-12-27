@@ -105,6 +105,9 @@ public class Session {
 	private SelectionKey selectionkey = null;
 	
 	public long connectionStartTime = 0;
+	public boolean pendingConnect = false;
+	public String interceptedHost = null;
+	public boolean proxied = false;
 
 	private final ICloseSession sessionCloser;
 	

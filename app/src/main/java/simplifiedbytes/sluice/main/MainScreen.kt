@@ -8,6 +8,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -63,7 +67,16 @@ data class MainScreenActions(
     val onTestInterception: () -> Unit,
     val onOpenDocs: () -> Unit,
     val onChooseApps: () -> Unit,
-    val onChoosePorts: () -> Unit
+    val onChoosePorts: () -> Unit,
+    val onConnectManual: (String, String) -> Unit,
+    val onFindDesktop: () -> Unit,
+    val onTestConnection: (String, String) -> Unit,
+    val onOpenDomains: () -> Unit,
+    val onOpenPrivacy: () -> Unit,
+    val onVerifyHttps: () -> Unit,
+    val desktopIp: String,
+    val desktopPort: String,
+    val statusMessage: String?
 )
 
 @Composable
@@ -107,7 +120,7 @@ private fun PortraitMainScreen(
     Box(modifier = modifier.fillMaxSize()) {
         if (smallScreen) { // On small screens, we move the logo to the background
             Image(
-                painter = painterResource(id = R.drawable.ic_transparent_icon),
+                painter = painterResource(id = R.drawable.ic_sluice_logo),
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxSize()
@@ -154,7 +167,7 @@ private fun PortraitMainScreen(
 
             if (!smallScreen) {
                 Image(
-                    painter = painterResource(id = R.drawable.ic_transparent_icon),
+                    painter = painterResource(id = R.drawable.ic_sluice_logo),
                     contentDescription = "The Sluice Logo",
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -217,7 +230,7 @@ private fun LandscapeMainScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.ic_transparent_icon),
+                painter = painterResource(id = R.drawable.ic_sluice_logo),
                 contentDescription = "The Sluice Logo",
                 modifier = Modifier
                     .weight(1f, fill = false)
@@ -330,6 +343,7 @@ private fun ActionButtons(
                     onClick = actions.onReconnect
                 )
             }
+            CompanionSetup(actions)
         }
 
         CONNECTED -> {
@@ -341,6 +355,13 @@ private fun ActionButtons(
                 text = stringResource(R.string.test_button),
                 onClick = actions.onTestInterception
             )
+            SecondaryButton(
+                text = "Verify HTTPS",
+                onClick = actions.onVerifyHttps
+            )
+            SecondaryButton(text = "Domains", onClick = actions.onOpenDomains)
+            SecondaryButton(text = "Privacy Policy", onClick = actions.onOpenPrivacy)
+            actions.statusMessage?.let { Text(it) }
         }
 
         FAILED -> {
@@ -352,6 +373,21 @@ private fun ActionButtons(
 
         else -> {}
     }
+}
+
+@Composable
+private fun CompanionSetup(actions: MainScreenActions) {
+    var ip by remember(actions.desktopIp) { mutableStateOf(actions.desktopIp) }
+    var port by remember(actions.desktopPort) { mutableStateOf(actions.desktopPort) }
+    OutlinedTextField(value = ip, onValueChange = { ip = it }, label = { Text("Desktop IPv4") }, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(value = port, onValueChange = { port = it }, label = { Text("Port") }, modifier = Modifier.fillMaxWidth())
+    SecondaryButton(text = "Connect", onClick = { actions.onConnectManual(ip, port) })
+    SecondaryButton(text = "Find on Network", onClick = actions.onFindDesktop)
+    SecondaryButton(text = "Test Connection", onClick = { actions.onTestConnection(ip, port) })
+    SecondaryButton(text = "Domains", onClick = actions.onOpenDomains)
+    SecondaryButton(text = "Privacy Policy", onClick = actions.onOpenPrivacy)
+    Text("Sluice is a local debugging tunnel to your own computer. It is not a public VPN service.")
+    actions.statusMessage?.let { Text(it) }
 }
 
 @Composable
@@ -425,7 +461,8 @@ private fun ButtonCard(
                         Modifier
                     }
                 )
-                .padding(contentPadding),
+                .padding(contentPadding)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(AppConstants.spacingSmall),
             content = content
         )
