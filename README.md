@@ -1,22 +1,33 @@
-# httptoolkit-android
+# Sluice for Android
 
-Automatic interception of Android HTTP with [HTTP Toolkit](https://httptoolkit.com/android), for inspection, debugging & mocking.
+Android companion for [Sluice](../sluice). It pairs with Sluice on the Mac, installs and trusts the Sluice CA, and starts an on-device VPN that sends HTTP traffic to the paired computer.
 
-Looking to file bugs, request features or send feedback? File an issue or vote on existing ones at [github.com/httptoolkit/feedback](https://github.com/httptoolkit/feedback).
+This app is not submitted to Google Play.
 
-## What is this?
+## Pairing
 
-HTTP Toolkit is primarily a desktop application. This repo contains the Android app, which connects to that desktop application, and forwards HTTP traffic there.
+Scan the QR code shown by Sluice Desktop. The code contains:
 
-The Android app itself is effectively two parts:
+```
+https://android.sluice.page/connect/?data=<base64url JSON>
+```
 
-* An outer wrapper, which shows the UI, scans QR codes, retrieves proxy config from HTTP Toolkit, ensures the device trusts HTTP Toolkit's CA certificate, and starts and stops a VPN.
-* A VPN, which receives every IP packet sent by the device, parses them, rewrites some of them to go to HTTP Toolkit, and then sends the parsed requests on via the real network (and forwards responses back)
+The JSON is `{"addresses":["<lan ip>",...],"port":<port>,"certFingerprint":"<base64 SPKI SHA-256>"}`. The app also accepts `sluice://` links with the same `data` parameter.
 
-## Contributing
+The CA is fetched from the Mac with `GET http://<desktop-ip>:<port>/config` and `Host: android.sluice.page`. Older `httptoolkit.tech` hosts remain only as a hidden fallback.
 
-If you're looking to contribute to the Android app itself, you're in the right place. If you're looking to explore or change how the ADB-based Android setup works, you want to take a look at [HTTP Toolkit server](https://github.com/httptoolkit/httptoolkit-server) instead.
+After the CA is trusted, **Test interception** opens `https://amiusing.sluice.page/`.
 
-You can build and test this Android app in Android studio, like any other. It's half in Kotlin (the outer wrapper) and half in Java (most of the VPN code).
+## User flow
 
-To test the app you can either set up the other components of HTTP Toolkit for development on your machine, or use it with any standard install of HTTP Toolkit. A rooted device isn't required for testing, but you will find that it helps, as you can test with a wider variety of real app traffic.
+1. Scan the Sluice QR code.
+2. Accept the VPN prompt.
+3. Install and trust the Sluice certificate. On a rooted device the app can install the CA as a system certificate until reboot, using the same `subject_hash_old` path as Sluice Desktop over adb.
+4. The app shows Connected.
+
+## Build
+
+```sh
+./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```

@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "tech.httptoolkit.android"
+    namespace = "simplifiedbytes.sluice"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "tech.httptoolkit.android.v1"
+        applicationId = "in.simplifiedbytes.sluice"
         minSdk = 21
         targetSdk = 35
         versionCode = 36
@@ -27,8 +27,8 @@ android {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
 
-            manifestPlaceholders["sentryEnabled"] = "true"
-            manifestPlaceholders["sentryDsn"] = "https://6943ce7476d54485a5998ad45289a9bc@sentry.io/1809979"
+            manifestPlaceholders["sentryEnabled"] = "false"
+            manifestPlaceholders["sentryDsn"] = "null"
         }
     }
 

@@ -30,7 +30,7 @@
             android:required="false" />
 
     <application
-            android:name=".HttpToolkitApplication"
+            android:name=".SluiceApplication"
             android:allowBackup="true"
             android:hardwareAccelerated="true"
             android:icon="@mipmap/ic_launcher"
@@ -48,7 +48,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.net.VpnService"/>
-                <action android:name="tech.httptoolkit.android.ProxyVpnService"/>
+                <action android:name="simplifiedbytes.sluice.ProxyVpnService"/>
             </intent-filter>
         </service>
 
@@ -70,8 +70,15 @@
                 <category android:name="android.intent.category.DEFAULT" />
 
                 <data android:scheme="https"
-                        android:host="android.httptoolkit.tech"
+                        android:host="android.sluice.page"
                         android:pathPrefix="/connect" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:scheme="sluice" />
             </intent-filter>
         </activity>
 
@@ -88,15 +95,21 @@
                 android:permission="android.permission.INJECT_EVENTS"
                 android:exported="true">
             <intent-filter>
-                <action android:name="tech.httptoolkit.android.ACTIVATE" />
+                <action android:name="simplifiedbytes.sluice.ACTIVATE" />
                 <category android:name="android.intent.category.DEFAULT" />
 
                 <data android:scheme="https"
-                        android:host="android.httptoolkit.tech"
+                        android:host="android.sluice.page"
                         android:pathPrefix="/connect" />
             </intent-filter>
             <intent-filter>
-                <action android:name="tech.httptoolkit.android.DEACTIVATE" />
+                <action android:name="simplifiedbytes.sluice.ACTIVATE" />
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:scheme="sluice" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="simplifiedbytes.sluice.DEACTIVATE" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>
