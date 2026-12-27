@@ -78,6 +78,9 @@ public class SessionManager implements ICloseSession {
 		if (session.pendingConnect) {
 			finishPendingConnect(session, buffer);
 		}
+		if (session.proxied) {
+			simplifiedbytes.sluice.TlsWatch.INSTANCE.fromClient(session, buffer);
+		}
 		//appending data to buffer
 		return session.setSendingData(buffer);
 	}
@@ -100,6 +103,9 @@ public class SessionManager implements ICloseSession {
 			boolean connected = channel.connect(socketAddress);
 			session.setConnected(connected);
 			session.pendingConnect = false;
+			if (!connected) {
+				session.subscribeKey(java.nio.channels.SelectionKey.OP_CONNECT);
+			}
 		} catch (IOException e) {
 			Log.e(TAG, "Failed to finish delayed connect", e);
 			session.setAbortingConnection(true);
@@ -216,7 +222,22 @@ public class SessionManager implements ICloseSession {
 
 		session.setChannel(channel);
 
-		if (simplifiedbytes.sluice.DomainRules.INSTANCE.needsHostname()) {
+		String fakeHost = simplifiedbytes.sluice.FakeIpDns.INSTANCE.hostForIp(ip);
+		if (fakeHost != null) {
+			session.interceptedHost = fakeHost;
+			boolean intercept = simplifiedbytes.sluice.DomainRules.INSTANCE.shouldIntercept(fakeHost);
+			session.proxied = intercept;
+			SocketAddress socketAddress;
+			if (intercept && tcpPortRedirection.get(port) != null) {
+				socketAddress = tcpPortRedirection.get(port);
+			} else {
+				String real = intercept ? ips : simplifiedbytes.sluice.FakeIpDns.INSTANCE.resolveReal(fakeHost);
+				if (real == null) real = ips;
+				socketAddress = new InetSocketAddress(real, port);
+			}
+			boolean connected = channel.connect(socketAddress);
+			session.setConnected(connected);
+		} else if (simplifiedbytes.sluice.DomainRules.INSTANCE.needsHostname()) {
 			session.pendingConnect = true;
 		} else {
 			// Initiate connection straight away, to reduce latency

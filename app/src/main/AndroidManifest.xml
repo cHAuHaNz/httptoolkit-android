@@ -124,6 +124,7 @@
         <activity android:name=".portfilter.PortListActivity" />
         <activity android:name=".main.DomainsActivity" />
         <activity android:name=".main.PrivacyPolicyActivity" />
+        <activity android:name=".main.HtmlPreviewActivity" />
 
         <meta-data android:name="search-engine" android:resource="@xml/noindex" />
 

@@ -74,6 +74,7 @@ data class MainScreenActions(
     val onOpenDomains: () -> Unit,
     val onOpenPrivacy: () -> Unit,
     val onVerifyHttps: () -> Unit,
+    val onApplyRules: () -> Unit,
     val desktopIp: String,
     val desktopPort: String,
     val statusMessage: String?
@@ -360,6 +361,7 @@ private fun ActionButtons(
                 onClick = actions.onVerifyHttps
             )
             SecondaryButton(text = "Domains", onClick = actions.onOpenDomains)
+            SecondaryButton(text = "Apply Rules Live", onClick = actions.onApplyRules)
             SecondaryButton(text = "Privacy Policy", onClick = actions.onOpenPrivacy)
             actions.statusMessage?.let { Text(it) }
         }

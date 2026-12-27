@@ -107,6 +107,16 @@ public class SessionHandler {
 
 		boolean newSession = session == null;
 
+		if (udpheader.getDestinationPort() == 53) {
+			byte[] query = new byte[clientPacketData.remaining()];
+			clientPacketData.duplicate().get(query);
+			byte[] answer = simplifiedbytes.sluice.FakeIpDns.INSTANCE.answer(query);
+			if (answer != null) {
+				writer.write(UDPPacketFactory.createResponsePacket(ipHeader, udpheader, answer));
+				return;
+			}
+		}
+
 		if (session == null) {
 			session = manager.createNewUDPSession(
 				ipHeader.getDestinationIP(), udpheader.getDestinationPort(),
@@ -191,8 +201,10 @@ public class SessionHandler {
 					//fin from vpn client is the last packet
 					//ack it
 					Log.d(TAG, "FIN from vpn client, will ack it.");
+					simplifiedbytes.sluice.TlsWatch.INSTANCE.clientClosed(session);
 					ackFinAck(ipHeader, tcpheader, session);
 				} else if (tcpheader.isRST()) {
+					simplifiedbytes.sluice.TlsWatch.INSTANCE.clientClosed(session);
 					resetTCPConnection(ipHeader, tcpheader);
 				}
 

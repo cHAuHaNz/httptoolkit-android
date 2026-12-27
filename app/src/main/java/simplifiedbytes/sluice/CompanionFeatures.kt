@@ -99,11 +99,16 @@ object DomainRules {
     }
 
     fun noteHandshakeFailure(host: String?) {
+        noteTlsAbort(host, "TLS handshake aborted")
+    }
+
+    fun noteTlsAbort(host: String?, reason: String) {
         if (!autoBypassEnabled) return
         val clean = host?.trim()?.lowercase()?.trimEnd('.') ?: return
-        if (clean.isEmpty() || !autoBypassed.add(clean)) return
+        if (clean.isEmpty() || clean == Constants.DIAGNOSTIC_HOST || !clean.contains('.') || clean.matches(Regex("""\d+\.\d+\.\d+\.\d+"""))) return
+        if (!autoBypassed.add(clean)) return
         appContext?.let { CompanionStore.setDomains(it, "auto-bypassed", autoBypassed) }
-        Log.i(TAG, "Auto-bypassed $clean after a TLS handshake failure")
+        Log.i(TAG, "Auto-bypassed $clean: $reason")
     }
 
     private fun matches(host: String, rules: Set<String>): Boolean =
@@ -230,8 +235,10 @@ object DesktopFinder {
     }
 }
 
+data class VerifyResult(val summary: String, val body: String, val isHtml: Boolean)
+
 object HttpsVerifier {
-    suspend fun check(proxy: ProxyConfig): String = withContext(Dispatchers.IO) {
+    suspend fun check(proxy: ProxyConfig): VerifyResult = withContext(Dispatchers.IO) {
         try {
             val trustAll = arrayOf<TrustManager>(object : X509TrustManager {
                 override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
@@ -249,15 +256,20 @@ object HttpsVerifier {
             conn.requestMethod = "GET"
             val code = conn.responseCode
             val active = conn.getHeaderField("sluice-active")
+            val type = conn.contentType
             val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
             conn.disconnect()
-            if (code == 200 && active == "true") {
+            val html = type?.contains("html", ignoreCase = true) == true ||
+                body.contains("<html", ignoreCase = true) ||
+                body.contains("<!doctype html", ignoreCase = true)
+            val summary = if (code == 200 && active == "true") {
                 "HTTPS interception is working. ${Constants.DIAGNOSTIC_HOST} returned sluice-active."
             } else {
                 "HTTPS check returned HTTP $code. $body".take(240)
             }
+            VerifyResult(summary, body, html)
         } catch (e: Exception) {
-            "HTTPS check failed: ${e.message}"
+            VerifyResult("HTTPS check failed: ${e.message}", "", false)
         }
     }
 }

@@ -105,6 +105,17 @@ class DomainsActivity : ComponentActivity() {
     }
 }
 
+class HtmlPreviewActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val html = intent.getStringExtra("html").orEmpty()
+        val webView = android.webkit.WebView(this)
+        webView.settings.javaScriptEnabled = false
+        webView.loadDataWithBaseURL("https://amiusing.sluice.page/", html, "text/html", "utf-8", null)
+        setContentView(webView)
+    }
+}
+
 class PrivacyPolicyActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

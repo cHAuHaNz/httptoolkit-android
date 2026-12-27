@@ -166,6 +166,7 @@ class ProxyVpnService : VpnService(), IProtectSocket {
         val vpnInterface = Builder()
             .addAddress(VPN_IP_ADDRESS, 32)
             .addRoute(ALL_ROUTES, 0)
+            .addDnsServer("8.8.8.8")
             .apply {
                 // On Android 10+ VPNs are assumed as metered by default, unless we explicitly
                 // specify otherwise:

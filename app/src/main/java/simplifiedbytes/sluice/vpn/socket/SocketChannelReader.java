@@ -130,6 +130,9 @@ class SocketChannelReader {
 		// TODO should allocate new byte array?
 		byte[] data = new byte[dataSize];
 		System.arraycopy(buffer.array(), 0, data, 0, dataSize);
+		if (session.proxied) {
+			simplifiedbytes.sluice.TlsWatch.INSTANCE.fromServer(session, data);
+		}
 		session.addReceivedData(data);
 		//pushing all data to vpn client
 		while(session.hasReceivedData()){

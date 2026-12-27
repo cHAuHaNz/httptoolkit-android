@@ -193,6 +193,8 @@ public class SocketNIODataService implements Runnable {
 			if (socketChannel.isConnectionPending()) {
 				boolean connected = socketChannel.finishConnect();
 				session.setConnected(connected);
+			} else if (session.pendingConnect) {
+				return;
 			} else {
 				throw new IllegalStateException("TCP channels must either be connected or pending connection");
 			}

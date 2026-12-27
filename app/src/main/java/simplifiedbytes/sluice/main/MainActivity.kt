@@ -211,6 +211,7 @@ class MainActivity : ComponentActivity(), CoroutineScope by MainScope() {
                         onOpenDomains = { startActivity(Intent(this, DomainsActivity::class.java)) },
                         onOpenPrivacy = { startActivity(Intent(this, PrivacyPolicyActivity::class.java)) },
                         onVerifyHttps = { verifyHttps() },
+                        onApplyRules = { applyRules() },
                         desktopIp = companionIp,
                         desktopPort = companionPort,
                         statusMessage = companionStatus
@@ -433,9 +434,20 @@ class MainActivity : ComponentActivity(), CoroutineScope by MainScope() {
         }
     }
 
+    private fun applyRules() {
+        DomainRules.load(this)
+        companionStatus = "Rules sent to the tunnel. Relaunch the app under test so it picks up fresh DNS answers."
+    }
+
     private fun verifyHttps() {
         val config = currentProxyConfig ?: return
-        launch { companionStatus = HttpsVerifier.check(config) }
+        launch {
+            val result = HttpsVerifier.check(config)
+            companionStatus = result.summary
+            if (result.isHtml && result.body.isNotEmpty()) {
+                startActivity(Intent(this@MainActivity, HtmlPreviewActivity::class.java).putExtra("html", result.body))
+            }
+        }
     }
 
     private suspend fun connectToVpn(config: ProxyConfig) {

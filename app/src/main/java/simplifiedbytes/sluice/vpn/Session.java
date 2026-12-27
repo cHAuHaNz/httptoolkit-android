@@ -108,6 +108,11 @@ public class Session {
 	public boolean pendingConnect = false;
 	public String interceptedHost = null;
 	public boolean proxied = false;
+	public boolean tlsClientHello = false;
+	public boolean tlsServerHello = false;
+	public long tlsServerHelloAt = 0;
+	public boolean tlsClientAppData = false;
+	public String tlsAbortReason = null;
 
 	private final ICloseSession sessionCloser;
 	
