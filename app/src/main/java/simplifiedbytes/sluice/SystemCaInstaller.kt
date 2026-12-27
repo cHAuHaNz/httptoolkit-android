@@ -27,12 +27,8 @@ fun installSystemCaIfRooted(certificate: X509Certificate, cacheDir: File): Boole
 
     return try {
         val result = runSu("sh ${scriptFile.absolutePath}")
-        val installed = result && (
-            File("/system/etc/security/cacerts/$hash.0").exists() ||
-                File("/apex/com.android.conscrypt/cacerts/$hash.0").exists()
-            )
-        Log.i(TAG, if (installed) "System CA installed as $hash.0" else "System CA install did not stick")
-        installed
+        Log.i(TAG, if (result) "CA install script finished for $hash.0" else "CA install did not stick")
+        result
     } catch (e: Exception) {
         Log.w(TAG, "System CA install failed", e)
         false
@@ -95,6 +91,12 @@ private fun systemCaInstallScript(hash: String, pemPath: String): String {
           chown root:root "${'$'}APEX"/* 2>/dev/null || true
           chcon u:object_r:system_file:s0 "${'$'}APEX"/* 2>/dev/null || true
         fi
-        test -f "${'$'}SRC/${'$'}HASH.0" -o -f "${'$'}APEX/${'$'}HASH.0"
+        USERDIR=/data/misc/user/0/cacerts-added
+        mkdir -p "${'$'}USERDIR"
+        cp "${'$'}STAGE/${'$'}HASH.0" "${'$'}USERDIR/${'$'}HASH.0"
+        chmod 644 "${'$'}USERDIR/${'$'}HASH.0" || true
+        chown system:system "${'$'}USERDIR/${'$'}HASH.0" 2>/dev/null || true
+        chcon u:object_r:misc_user_data_file:s0 "${'$'}USERDIR/${'$'}HASH.0" 2>/dev/null || true
+        test -f "${'$'}USERDIR/${'$'}HASH.0"
     """.trimIndent()
 }

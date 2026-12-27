@@ -311,3 +311,13 @@ fun whereIsCertTrusted(proxyConfig: ProxyConfig): String? {
         }
     }
 }
+
+/** Chrome on Android trusts locally added CAs from the user store only. */
+fun isUserCertTrusted(proxyConfig: ProxyConfig): Boolean {
+    val keyStore = KeyStore.getInstance("AndroidCAStore")
+    keyStore.load(null, null)
+    val proxyCertData = proxyConfig.certificate.encoded
+    return keyStore.aliases().toList().any { alias ->
+        alias.startsWith("user:") && keyStore.getCertificate(alias)?.encoded?.contentEquals(proxyCertData) == true
+    }
+}

@@ -595,35 +595,32 @@ class MainActivity : ComponentActivity(), CoroutineScope by MainScope() {
     }
 
     private fun ensureCertificateTrusted(proxyConfig: ProxyConfig) {
-        val existingTrust = whereIsCertTrusted(proxyConfig)
-        if (existingTrust == null) {
-            Log.i(TAG, "Certificate not trusted, prompting to install")
-            launch {
-                val cert = proxyConfig.certificate as X509Certificate
-                val installedAsSystem = withContext(Dispatchers.IO) {
-                    installSystemCaIfRooted(cert, cacheDir)
-                }
-                if (installedAsSystem && whereIsCertTrusted(proxyConfig) != null) {
-                    Log.i(TAG, "Certificate installed as a system CA")
-                    onActivityResult(INSTALL_CERT_REQUEST, RESULT_OK, null)
-                    return@launch
-                }
-
-                if (PROMPTED_CERT_SETUP_SUPPORTED) {
-                    // Up until Android 11, we can prompt the user to install the CA cert into the user
-                    // CA store. Notably, if the cert is already installed as a system cert but
-                    // disabled, this will get triggered, and will enable the cert, rather than adding
-                    // a normal user cert.
-                    promptToAutoInstallCert(proxyConfig.certificate)
-                } else {
-                    // Android 11+, with no trusted cert: we need to download the cert to Downloads and
-                    // then tell the user how to install it manually:
-                    promptToManuallyInstallCert(proxyConfig.certificate)
-                }
-            }
-        } else {
-            Log.i(TAG, "Certificate already trusted, continuing")
+        // Chrome reads locally added CAs from the user store only. A system CA is
+        // enough for many apps, but Chrome still shows ERR_CERT_AUTHORITY_INVALID
+        // until the same CA is also present as a user certificate.
+        if (isUserCertTrusted(proxyConfig)) {
+            Log.i(TAG, "Certificate already trusted by the user store, continuing")
             onActivityResult(INSTALL_CERT_REQUEST, RESULT_OK, null)
+            return
+        }
+
+        Log.i(TAG, "Certificate not in the user store, installing for Chrome")
+        launch {
+            val cert = proxyConfig.certificate as X509Certificate
+            val installed = withContext(Dispatchers.IO) {
+                installSystemCaIfRooted(cert, cacheDir)
+            }
+            if (installed && isUserCertTrusted(proxyConfig)) {
+                Log.i(TAG, "Certificate installed into the user store")
+                onActivityResult(INSTALL_CERT_REQUEST, RESULT_OK, null)
+                return@launch
+            }
+
+            if (PROMPTED_CERT_SETUP_SUPPORTED) {
+                promptToAutoInstallCert(proxyConfig.certificate)
+            } else {
+                promptToManuallyInstallCert(proxyConfig.certificate)
+            }
         }
     }
 
